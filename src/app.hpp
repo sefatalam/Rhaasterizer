@@ -10,6 +10,8 @@
 #include "scene/loader.hpp"
 #include "scene/mesh.hpp"
 #include "scene/scene.hpp"
+#include "render/gpu_timer.hpp"
+#include "render/overlay.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -49,7 +51,7 @@ public:
 private:
     static constexpr vk::Format DEPTH_FORMAT = vk::Format::eD32Sfloat;
     static constexpr float FLOOR_HALF_EXTENT = 10.0f;
-    static constexpr int   GRID_SIZE = 8;   // 8x8 copies of the loaded model
+    static constexpr int   GRID_SIZE = 8;   // n x n copies of the loaded model
     static constexpr float GRID_SPACING = 2.5f;
 
     // Hand-authored, appended into the same SceneData the loader filled.
@@ -86,12 +88,16 @@ private:
 
     void drawFrame(float deltaTime) {
         _frames.waitForSlot();
+        _gpuTimer.beginFrame(_frames.slotIndex());
 
         const auto imageIndex = _frames.acquire(_swapchain);
         if (!imageIndex) {
             recreate();
             return;
         }
+
+        _overlay.newFrame();
+        buildUi();
 
         const vk::Image image = _swapchain.images()[*imageIndex];
         GPUImage& depth = _depthImages[_frames.slotIndex()];
@@ -198,6 +204,7 @@ private:
         _camera.update(_frames.slotIndex(), deltaTime);
         const vk::DeviceAddress cameraAddress = _camera.bufferAddress(_frames.slotIndex());
 
+        _gpuTimer.stamp(cmdBuffer);
         cmdBuffer.beginRendering(renderInfo);
         cmdBuffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *_pipeline.pipelineHandle());
         cmdBuffer.setViewport(0, viewport);
@@ -216,6 +223,22 @@ private:
             sizeof(vk::DrawIndexedIndirectCommand));
 
         cmdBuffer.endRendering();
+        _gpuTimer.stamp(cmdBuffer);
+
+        const vk::MemoryBarrier2 sceneToUi{
+            .srcStageMask  = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+            .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
+            .dstStageMask  = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+            .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
+                             vk::AccessFlagBits2::eColorAttachmentWrite
+        };
+        cmdBuffer.pipelineBarrier2(vk::DependencyInfo{
+            .memoryBarrierCount = 1,
+            .pMemoryBarriers = &sceneToUi
+        });
+
+        _overlay.record(cmdBuffer, *_swapchain.imageViews()[*imageIndex], _swapchain.extent());
+        _gpuTimer.stamp(cmdBuffer);
 
         //eColorAttachmentOptimal -> ePresentSrcKHR
         const vk::ImageMemoryBarrier2 colorAttachmentToPresent{
@@ -244,6 +267,32 @@ private:
         }
     }
 
+    void buildUi() {
+        _drawMs += (_gpuTimer.ms(0, 1) - _drawMs) * 0.05;
+        _uiMs   += (_gpuTimer.ms(1, 2) - _uiMs) * 0.05;
+
+        const ImGuiIO& io = ImGui::GetIO();
+        const vk::Extent2D extent = _swapchain.extent();
+
+        constexpr ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoInputs;
+
+        ImGui::SetNextWindowPos({ 10.0f, 10.0f });
+        ImGui::SetNextWindowBgAlpha(0.6f);
+        ImGui::Begin("Stats", nullptr, flags);
+        ImGui::TextUnformatted(_context.deviceName().c_str());
+        ImGui::Text("%u x %u", extent.width, extent.height);
+        ImGui::Separator();
+        ImGui::Text("frame     %7.3f ms  (%.0f fps)", 1000.0f / io.Framerate, io.Framerate);
+        ImGui::Text("gpu scene %7.3f ms", _drawMs);
+        ImGui::Text("gpu ui    %7.3f ms", _uiMs);
+        ImGui::Separator();
+        ImGui::Text("grid      %d x %d", GRID_SIZE, GRID_SIZE);
+        ImGui::Text("draws     %u", _scene->drawCount());
+        ImGui::End();
+    }
+
     void recreate() {
         _swapchain.recreate();
         _frames.onSwapchainRecreate(_swapchain);
@@ -265,11 +314,16 @@ private:
     Context   _context{_window};
     Swapchain _swapchain{_context, _window};
     FrameRing _frames{_context, _swapchain};
+    GPUTimer  _gpuTimer{_context};
     Pipeline  _pipeline{_context, _swapchain.format(), DEPTH_FORMAT};
     Camera    _camera{_context, _window, _swapchain.extent()};
+    Overlay   _overlay{_context, _window, _swapchain};
 
     std::optional<Scene> _scene;   // built in App()'s body, after _context
 
     std::vector<GPUImage> _depthImages;
+
+    double _drawMs = 0.0;
+    double _uiMs   = 0.0;
 };
 }

@@ -100,6 +100,10 @@ if(RHAAST_ENABLE_IMGUI)
         # so it needs volk's include dirs and VK_NO_PROTOTYPES as well.
         target_compile_definitions(imgui PUBLIC IMGUI_IMPL_VULKAN_USE_VOLK)
         target_link_libraries(imgui PUBLIC volk)
+    else()
+        # The backend calls vk* directly, so the loader has to come after
+        # libimgui.a on the link line; linking it here makes CMake order it.
+        target_link_libraries(imgui PUBLIC Vulkan::Vulkan)
     endif()
 endif()
 
@@ -182,7 +186,9 @@ add_executable(Rhaast
     src/scene/loader.hpp
     src/scene/texture.hpp
     src/gfx/shader.hpp
-    src/gfx/pipeline.hpp)
+    src/gfx/pipeline.hpp
+    src/render/gpu_timer.hpp
+    src/render/overlay.hpp)
 
 target_include_directories(Rhaast PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
