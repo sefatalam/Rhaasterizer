@@ -23,8 +23,6 @@ namespace rh {
 
 class App {
 public:
-    // FlightHelmet: Khronos glTF-Sample-Assets, CC0. assets/ + this path are
-    // yours to swap for other .gltf/.glb files.
     static constexpr const char* MODEL_PATH = ASSET_DIR "FlightHelmet.gltf";
 
     App() {
@@ -205,10 +203,6 @@ private:
         cmdBuffer.setViewport(0, viewport);
         cmdBuffer.setScissor(0, scissor);
 
-        // One index buffer and one push-constant write for the whole scene.
-        // The per-instance loop is what vkCmdDrawIndexedIndirectCount replaces
-        // next milestone -- every argument is already a field of
-        // VkDrawIndexedIndirectCommand.
         const PushConstants pushConstants{
             .vertexBuffer = _scene->vertexAddress(),
             .camera = cameraAddress,
@@ -218,11 +212,8 @@ private:
             vk::ShaderStageFlagBits::eVertex, 0, pushConstants);
         cmdBuffer.bindIndexBuffer(_scene->indexBuffer(), 0, vk::IndexType::eUint32);
 
-        const auto& instances = _scene->instances();
-        for (uint32_t i = 0; i < instances.size(); ++i) {
-            const MeshInfo& mesh = _scene->meshes()[instances[i].meshIndex];
-            cmdBuffer.drawIndexed(mesh.indexCount, 1, mesh.firstIndex, mesh.vertexOffset, i);
-        }
+        cmdBuffer.drawIndexedIndirect(_scene->drawBuffer(), 0, _scene->drawCount(), 
+            sizeof(vk::DrawIndexedIndirectCommand));
 
         cmdBuffer.endRendering();
 

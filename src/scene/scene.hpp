@@ -30,6 +30,23 @@ public:
         _instanceBuffer = uploadBuffer(context, data.instances.size() * sizeof(Instance), 
             vk::BufferUsageFlagBits::eShaderDeviceAddress, data.instances.data());
 
+        std::vector<vk::DrawIndexedIndirectCommand> draws;
+        draws.reserve(data.instances.size());
+        for (uint32_t i = 0; i < data.instances.size(); ++i) {
+            const MeshInfo& mesh = data.meshes[data.instances[i].meshIndex];
+            draws.push_back(vk::DrawIndexedIndirectCommand {
+                .indexCount = mesh.indexCount,
+                .instanceCount = 1,
+                .firstIndex = mesh.firstIndex,
+                .vertexOffset = mesh.vertexOffset,
+                .firstInstance = i
+            });
+        }
+
+        _drawBuffer = uploadBuffer(context, draws.size() * sizeof(vk::DrawIndexedIndirectCommand),
+            vk::BufferUsageFlagBits::eIndirectBuffer, draws.data());
+        _drawCount = static_cast<uint32_t>(draws.size());
+
         const auto address = [&](const vma::raii::Buffer& b) {
             return context.device().getBufferAddress(
                 vk::BufferDeviceAddressInfo { .buffer = *b }
@@ -39,10 +56,6 @@ public:
         _vertexAddress = address(_vertexBuffer);
         _meshAddress = address(_meshBuffer);
         _instanceAddress = address(_instanceBuffer);
-
-        // host-side copies for the CPU draw loop; drop out at the indirect step
-        _meshes = data.meshes;
-        _instances = data.instances;
     }
 
     Scene(const Scene&) = delete;
@@ -53,14 +66,17 @@ public:
     vk::DeviceAddress meshAddress() const { return _meshAddress; }
     vk::DeviceAddress instanceAddress() const { return _instanceAddress; }
 
-    const std::vector<MeshInfo>& meshes() const { return _meshes; }
-    const std::vector<Instance>& instances() const { return _instances; }
+    vk::Buffer drawBuffer() const { return *_drawBuffer; }
+    uint32_t drawCount() const { return _drawCount; }
 
 private:
     vma::raii::Buffer _vertexBuffer = nullptr;
     vma::raii::Buffer _indexBuffer = nullptr;
     vma::raii::Buffer _meshBuffer = nullptr;
     vma::raii::Buffer _instanceBuffer = nullptr;
+
+    vma::raii::Buffer _drawBuffer = nullptr;
+    uint32_t _drawCount = 0;
 
     vk::DeviceAddress _vertexAddress = 0;
     vk::DeviceAddress _meshAddress = 0;

@@ -2,11 +2,10 @@
 
 #include <glm/glm.hpp>
 
-#include <algorithm>
+#include <limits>
 #include <cstdint>
 #include <vector>
 
-// Currently using bounding spheres -> change to use bounding boxes later
 
 namespace rh {
 
@@ -21,7 +20,7 @@ struct MeshInfo {
     uint32_t indexCount;
     int32_t vertexOffset;
     glm::vec3 center;
-    float radius;
+    glm::vec3 halfs;
 };
 
 struct Instance {
@@ -30,7 +29,7 @@ struct Instance {
     uint32_t _pad[3];
 };
 
-static_assert(sizeof(MeshInfo) == 28, "MeshInfo layout must match the GLSL scalar-layout struct");
+static_assert(sizeof(MeshInfo) == 36, "MeshInfo layout must match the GLSL scalar-layout struct");
 static_assert(sizeof(Instance) == 80, "Instance layout must match the GLSL scalar-layout struct");
 
 struct SceneData {
@@ -45,17 +44,19 @@ struct SceneData {
         info.indexCount = static_cast<uint32_t>(idx.size());
         info.vertexOffset = static_cast<int32_t>(vertices.size());
 
-        glm::vec3 center { 0.0f };
-        for (const auto& v : verts) center += v.position;
-        center /= static_cast<float>(verts.size());
+        glm::vec3 lo { std::numeric_limits<float>::max() };
+        glm::vec3 hi { std::numeric_limits<float>::lowest() };
 
-        float radius = 0.0f;
+
+        //TODO: Convert AABB to world space in shader
+        //Calc AABBs, Note: AABBs are in model/local space -> converted in shader
         for (const auto& v : verts) {
-            radius = std::max(radius, glm::distance(center, v.position));
+            lo = glm::min(lo, v.position);
+            hi = glm::max(hi, v.position);
         }
 
-        info.center = center;
-        info.radius = radius;
+        info.center = (lo + hi) * 0.5f;
+        info.halfs = (hi - lo) * 0.5f;
 
         vertices.insert(vertices.end(), verts.begin(), verts.end());
         indices.insert(indices.end(), idx.begin(), idx.end());
