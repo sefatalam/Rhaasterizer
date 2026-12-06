@@ -12,15 +12,25 @@ namespace rh {
 class Window {
 
 public:
-    Window(int width, int height, const char* title) {
+    explicit Window(const char* title) {
         if (!glfwInit()) {
             throw std::runtime_error("Failed to initialize GLFW");
         }
 
-        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-		glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+        if (!mode) {
+            glfwTerminate();
+            throw std::runtime_error("Failed to query the primary monitor");
+        }
 
-        _window = glfwCreateWindow(width, height, title, nullptr, nullptr);
+        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+        glfwWindowHint(GLFW_RED_BITS, mode->redBits);
+        glfwWindowHint(GLFW_GREEN_BITS, mode->greenBits);
+        glfwWindowHint(GLFW_BLUE_BITS, mode->blueBits);
+        glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
+
+        _window = glfwCreateWindow(mode->width, mode->height, title, monitor, nullptr);
         if (!_window) {
             glfwTerminate();
             throw std::runtime_error("Failed to create Window");

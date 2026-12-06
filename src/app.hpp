@@ -334,7 +334,7 @@ private:
         }
     }
 
-    Window    _window{1600, 900, "Rhaast"};
+    Window    _window{"Rhaast"};
     Context   _context{_window};
     Swapchain _swapchain{_context, _window};
     FrameRing _frames{_context, _swapchain};
