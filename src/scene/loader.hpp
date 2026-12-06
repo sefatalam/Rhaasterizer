@@ -4,6 +4,7 @@
 #include <fastgltf/tools.hpp>
 #include <fastgltf/math.hpp>
 #include <fastgltf/glm_element_traits.hpp>
+#include <meshoptimizer.h>
 
 #include "scene/mesh.hpp"
 
@@ -57,6 +58,12 @@ inline void loadGltf(SceneData& out, const std::filesystem::path& path) {
             const auto& idxAccessor = asset->accessors[*prim.indicesAccessor];
             std::vector<uint32_t> indices(idxAccessor.count);
             fastgltf::copyFromAccessor<uint32_t>(asset.get(), idxAccessor, indices.data());
+
+            meshopt_optimizeVertexCache(indices.data(), indices.data(), indices.size(), vertices.size());
+
+            const size_t used = meshopt_optimizeVertexFetch(vertices.data(), indices.data(), indices.size(),
+                vertices.data(), vertices.size(), sizeof(Vertex));
+            vertices.resize(used);
 
             primitivesOfMesh[meshIdx].push_back(out.appendMesh(vertices, indices));
         }
