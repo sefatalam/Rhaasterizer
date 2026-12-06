@@ -10,7 +10,9 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 
 namespace rh {
 
@@ -81,6 +83,19 @@ public:
             p /= glm::length(glm::vec3(p));
         }
 
+        const bool freezeKeyDown = glfwGetKey(_window.windowHandle(), GLFW_KEY_F) == GLFW_PRESS;
+        if (freezeKeyDown && !_freezeKeyDown) {
+            _freeze = !_freeze;
+            if (_freeze) {
+                std::copy(std::begin(data.frustum), std::end(data.frustum), _frozenPlanes);
+            }
+        }
+        _freezeKeyDown = freezeKeyDown;
+
+        if (_freeze) {
+            std::copy(std::begin(_frozenPlanes), std::end(_frozenPlanes), data.frustum);
+        }
+
         auto* dst = static_cast<transformMatrices*>(_mapped) + slot;
         memcpy(dst, &data, sizeof(data));
     }
@@ -91,6 +106,8 @@ public:
     vk::DeviceAddress bufferAddress(uint32_t slot) const {
         return _bufferAddress + static_cast<vk::DeviceAddress>(slot) * sizeof(transformMatrices);
     }
+
+    bool frozen() const { return _freeze; }
 
 private:
     Window& _window;
@@ -107,6 +124,10 @@ private:
 
     double _lastMouseX = 0.0;
     double _lastMouseY = 0.0;
+
+    bool _freeze = false;
+    bool _freezeKeyDown = false;
+    glm::vec4 _frozenPlanes[6]{};
 
     static constexpr float MOUSE_SENSITIVITY = 0.1f;
     static constexpr float MOVE_SPEED = 3.0f;

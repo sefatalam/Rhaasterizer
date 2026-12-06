@@ -30,22 +30,7 @@ public:
         _instanceBuffer = uploadBuffer(context, data.instances.size() * sizeof(Instance), 
             vk::BufferUsageFlagBits::eShaderDeviceAddress, data.instances.data());
 
-        std::vector<vk::DrawIndexedIndirectCommand> draws;
-        draws.reserve(data.instances.size());
-        for (uint32_t i = 0; i < data.instances.size(); ++i) {
-            const MeshInfo& mesh = data.meshes[data.instances[i].meshIndex];
-            draws.push_back(vk::DrawIndexedIndirectCommand {
-                .indexCount = mesh.indexCount,
-                .instanceCount = 1,
-                .firstIndex = mesh.firstIndex,
-                .vertexOffset = mesh.vertexOffset,
-                .firstInstance = i
-            });
-        }
-
-        _drawBuffer = uploadBuffer(context, draws.size() * sizeof(vk::DrawIndexedIndirectCommand),
-            vk::BufferUsageFlagBits::eIndirectBuffer, draws.data());
-        _drawCount = static_cast<uint32_t>(draws.size());
+        _instanceCount = static_cast<uint32_t>(data.instances.size());
 
         const auto address = [&](const vma::raii::Buffer& b) {
             return context.device().getBufferAddress(
@@ -66,8 +51,7 @@ public:
     vk::DeviceAddress meshAddress() const { return _meshAddress; }
     vk::DeviceAddress instanceAddress() const { return _instanceAddress; }
 
-    vk::Buffer drawBuffer() const { return *_drawBuffer; }
-    uint32_t drawCount() const { return _drawCount; }
+    uint32_t instanceCount() const { return _instanceCount; }
 
 private:
     vma::raii::Buffer _vertexBuffer = nullptr;
@@ -75,15 +59,11 @@ private:
     vma::raii::Buffer _meshBuffer = nullptr;
     vma::raii::Buffer _instanceBuffer = nullptr;
 
-    vma::raii::Buffer _drawBuffer = nullptr;
-    uint32_t _drawCount = 0;
-
     vk::DeviceAddress _vertexAddress = 0;
     vk::DeviceAddress _meshAddress = 0;
     vk::DeviceAddress _instanceAddress = 0;
 
-    std::vector<MeshInfo> _meshes;
-    std::vector<Instance> _instances;
+    uint32_t _instanceCount = 0;
 
 };
 

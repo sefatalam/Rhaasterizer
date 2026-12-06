@@ -35,7 +35,7 @@ public:
         replicate(data, GRID_SIZE, GRID_SPACING);
         buildFloor(data);   // after replicate, or the floor gets copied too
         _scene.emplace(_context, data);
-        _drawStream.emplace(_context, static_cast<uint32_t>(data.instances.size()));
+        _drawStream.emplace(_context, _scene->instanceCount());
         buildDepthImages();
     }
 
@@ -92,6 +92,7 @@ private:
     void drawFrame(float deltaTime) {
         _frames.waitForSlot();
         _gpuTimer.beginFrame(_frames.slotIndex());
+        _visibleCount = _drawStream->readVisibleCount(_frames.slotIndex());
 
         const auto imageIndex = _frames.acquire(_swapchain);
         if (!imageIndex) {
@@ -215,7 +216,7 @@ private:
             .camera = cameraAddress,
             .draws = _drawStream->drawAddress(slot),
             .drawCount = _drawStream->countAddress(slot),
-            .instanceCount = _drawStream->capacity()
+            .instanceCount = _scene->instanceCount()
         });
 
         _gpuTimer.stamp(cmdBuffer);
@@ -309,7 +310,10 @@ private:
         ImGui::Text("gpu ui    %7.3f ms", _uiMs);
         ImGui::Separator();
         ImGui::Text("grid      %d x %d", GRID_SIZE, GRID_SIZE);
-        ImGui::Text("draws     %u", _scene->drawCount());
+        ImGui::Text("visible   %u / %u", _visibleCount, _scene->instanceCount());
+        if (_camera.frozen()) {
+            ImGui::TextColored({ 1.0f, 0.4f, 0.4f, 1.0f }, "FROZEN    culling frustum (F)");
+        }
         ImGui::End();
     }
 
@@ -344,6 +348,7 @@ private:
     std::optional<DrawStream> _drawStream;
     std::vector<GPUImage>     _depthImages;
 
+    uint32_t _visibleCount = 0;
     double _cullMs = 0.0;
     double _drawMs = 0.0;
     double _uiMs   = 0.0;

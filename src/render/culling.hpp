@@ -71,10 +71,23 @@ public:
         const vk::MemoryBarrier2 cullToDraw{
             .srcStageMask  = vk::PipelineStageFlagBits2::eComputeShader,
             .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
-            .dstStageMask  = vk::PipelineStageFlagBits2::eDrawIndirect,
-            .dstAccessMask = vk::AccessFlagBits2::eIndirectCommandRead
+            .dstStageMask  = vk::PipelineStageFlagBits2::eDrawIndirect |
+                             vk::PipelineStageFlagBits2::eTransfer,
+            .dstAccessMask = vk::AccessFlagBits2::eIndirectCommandRead |
+                             vk::AccessFlagBits2::eTransferRead
         };
         cmd.pipelineBarrier2(vk::DependencyInfo{ .memoryBarrierCount = 1, .pMemoryBarriers = &cullToDraw });
+
+        cmd.copyBuffer(stream.countBuffer(slot), stream.readbackBuffer(slot),
+            vk::BufferCopy{ .size = sizeof(uint32_t) });
+
+        const vk::MemoryBarrier2 copyToHost{
+            .srcStageMask  = vk::PipelineStageFlagBits2::eTransfer,
+            .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+            .dstStageMask  = vk::PipelineStageFlagBits2::eHost,
+            .dstAccessMask = vk::AccessFlagBits2::eHostRead
+        };
+        cmd.pipelineBarrier2(vk::DependencyInfo{ .memoryBarrierCount = 1, .pMemoryBarriers = &copyToHost });
     }
 
     Culling(const Culling&) = delete;
