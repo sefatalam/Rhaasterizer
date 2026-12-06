@@ -34,7 +34,7 @@ layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Ca
     mat4 view;
     mat4 projection;
     mat4 viewProjection;
-    vec4 frustum[6];
+    vec4 frustum[5];
 };
 
 layout(push_constant) uniform PushConstants {
@@ -60,7 +60,7 @@ void main() {
 
     //AABB vs frustum plane test
     bool visible = true;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < 5; ++i) {
         vec4 plane = pc.camera.frustum[i];
         float s = dot(plane.xyz, center) + plane.w; //signed distance from plane to center
         float r = dot(abs(plane.xyz), extents); //how far box reaches into plane

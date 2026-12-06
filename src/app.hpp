@@ -177,7 +177,7 @@ private:
             .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
             .loadOp = vk::AttachmentLoadOp::eClear,
             .storeOp = vk::AttachmentStoreOp::eDontCare,
-            .clearValue = vk::ClearValue{ vk::ClearDepthStencilValue{ 1.0f, 0 } }
+            .clearValue = vk::ClearValue{ vk::ClearDepthStencilValue{ 0.0f, 0 } }
         };
 
         const vk::RenderingInfo renderInfo {

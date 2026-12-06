@@ -92,7 +92,7 @@ public:
         const vk::PipelineDepthStencilStateCreateInfo depthStencilInfo{
             .depthTestEnable = VK_TRUE,
             .depthWriteEnable = VK_TRUE,
-            .depthCompareOp = vk::CompareOp::eLess,
+            .depthCompareOp = vk::CompareOp::eGreater,
             .depthBoundsTestEnable = VK_FALSE,
             .stencilTestEnable = VK_FALSE
         };

@@ -20,10 +20,10 @@ struct transformMatrices {
     glm::mat4 view;
     glm::mat4 projection;
     glm::mat4 viewProjection; //Model gets folded into here
-    glm::vec4 frustum[6];
+    glm::vec4 frustum[5];
 };
 
-static_assert(sizeof(transformMatrices) == 288, "must match the GLSL CameraBuffer (scalar layout)");
+static_assert(sizeof(transformMatrices) == 272, "must match the GLSL CameraBuffer (scalar layout)");
 
 class Camera {
 public:
@@ -63,8 +63,12 @@ public:
         const glm::vec3 forward = directionVector();
         const glm::mat4 view = glm::lookAt(_position, _position + forward, glm::vec3(0.0f, 1.0f, 0.0f));
 
-        glm::mat4 proj = glm::perspective(glm::radians(_fov), _aspect, 0.1f, 100.0f);
-        proj[1][1] *= -1.0f;
+        const float f = 1.0f / glm::tan(glm::radians(_fov) * 0.5f);
+        glm::mat4 proj{ 0.0f };
+        proj[0][0] = f / _aspect;
+        proj[1][1] = -f;
+        proj[2][3] = -1.0f;
+        proj[3][2] = NEAR_PLANE;
 
         //Extract frustum planes from view-projection matrix (Grib-Hartmann)
         const glm::mat4 vp = proj * view;
@@ -76,8 +80,7 @@ public:
         data.frustum[1] = t[3] - t[0]; // right
         data.frustum[2] = t[3] + t[1]; // bottom
         data.frustum[3] = t[3] - t[1]; // top
-        data.frustum[4] = t[2];        // near (depth 0..1)
-        data.frustum[5] = t[3] - t[2]; // far
+        data.frustum[4] = t[3] - t[2]; // near
 
         for (auto& p : data.frustum) {
             p /= glm::length(glm::vec3(p));
@@ -127,8 +130,9 @@ private:
 
     bool _freeze = false;
     bool _freezeKeyDown = false;
-    glm::vec4 _frozenPlanes[6]{};
+    glm::vec4 _frozenPlanes[5]{};
 
+    static constexpr float NEAR_PLANE = 0.1f;
     static constexpr float MOUSE_SENSITIVITY = 0.1f;
     static constexpr float MOVE_SPEED = 3.0f;
     static constexpr float ZOOM_SENSITIVITY = 2.0f; // degrees of FOV per scroll step
