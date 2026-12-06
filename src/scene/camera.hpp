@@ -18,7 +18,10 @@ struct transformMatrices {
     glm::mat4 view;
     glm::mat4 projection;
     glm::mat4 viewProjection; //Model gets folded into here
+    glm::vec4 frustum[6];
 };
+
+static_assert(sizeof(transformMatrices) == 288, "must match the GLSL CameraBuffer (scalar layout)");
 
 class Camera {
 public:
@@ -61,7 +64,22 @@ public:
         glm::mat4 proj = glm::perspective(glm::radians(_fov), _aspect, 0.1f, 100.0f);
         proj[1][1] *= -1.0f;
 
-        const transformMatrices data = { .view = view, .projection = proj, .viewProjection = proj * view };
+        //Extract frustum planes from view-projection matrix (Grib-Hartmann)
+        const glm::mat4 vp = proj * view;
+        transformMatrices data = { .view = view, .projection = proj, .viewProjection = vp };
+
+        const glm::mat4 t = glm::transpose(vp);
+
+        data.frustum[0] = t[3] + t[0]; // left
+        data.frustum[1] = t[3] - t[0]; // right
+        data.frustum[2] = t[3] + t[1]; // bottom
+        data.frustum[3] = t[3] - t[1]; // top
+        data.frustum[4] = t[2];        // near (depth 0..1)
+        data.frustum[5] = t[3] - t[2]; // far
+
+        for (auto& p : data.frustum) {
+            p /= glm::length(glm::vec3(p));
+        }
 
         auto* dst = static_cast<transformMatrices*>(_mapped) + slot;
         memcpy(dst, &data, sizeof(data));

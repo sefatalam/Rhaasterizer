@@ -12,6 +12,8 @@
 #include "scene/scene.hpp"
 #include "render/gpu_timer.hpp"
 #include "render/overlay.hpp"
+#include "render/culling.hpp"
+#include "render/draw_stream.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -33,6 +35,7 @@ public:
         replicate(data, GRID_SIZE, GRID_SPACING);
         buildFloor(data);   // after replicate, or the floor gets copied too
         _scene.emplace(_context, data);
+        _drawStream.emplace(_context, static_cast<uint32_t>(data.instances.size()));
         buildDepthImages();
     }
 
@@ -203,6 +206,17 @@ private:
 
         _camera.update(_frames.slotIndex(), deltaTime);
         const vk::DeviceAddress cameraAddress = _camera.bufferAddress(_frames.slotIndex());
+        const uint32_t slot = _frames.slotIndex();
+
+        _gpuTimer.stamp(cmdBuffer);
+        _culling.record(cmdBuffer, *_drawStream, slot, CullPushConstants {
+            .instances = _scene->instanceAddress(),
+            .meshes = _scene->meshAddress(),
+            .camera = cameraAddress,
+            .draws = _drawStream->drawAddress(slot),
+            .drawCount = _drawStream->countAddress(slot),
+            .instanceCount = _drawStream->capacity()
+        });
 
         _gpuTimer.stamp(cmdBuffer);
         cmdBuffer.beginRendering(renderInfo);
@@ -219,7 +233,10 @@ private:
             vk::ShaderStageFlagBits::eVertex, 0, pushConstants);
         cmdBuffer.bindIndexBuffer(_scene->indexBuffer(), 0, vk::IndexType::eUint32);
 
-        cmdBuffer.drawIndexedIndirect(_scene->drawBuffer(), 0, _scene->drawCount(), 
+        cmdBuffer.drawIndexedIndirectCount(
+            _drawStream->drawBuffer(slot), 0,
+            _drawStream->countBuffer(slot), 0,
+            _drawStream->capacity(),
             sizeof(vk::DrawIndexedIndirectCommand));
 
         cmdBuffer.endRendering();
@@ -268,8 +285,9 @@ private:
     }
 
     void buildUi() {
-        _drawMs += (_gpuTimer.ms(0, 1) - _drawMs) * 0.05;
-        _uiMs   += (_gpuTimer.ms(1, 2) - _uiMs) * 0.05;
+        _cullMs += (_gpuTimer.ms(0, 1) - _cullMs) * 0.05;
+        _drawMs += (_gpuTimer.ms(1, 2) - _drawMs) * 0.05;
+        _uiMs   += (_gpuTimer.ms(2, 3) - _uiMs)   * 0.05;
 
         const ImGuiIO& io = ImGui::GetIO();
         const vk::Extent2D extent = _swapchain.extent();
@@ -283,6 +301,8 @@ private:
         ImGui::Begin("Stats", nullptr, flags);
         ImGui::TextUnformatted(_context.deviceName().c_str());
         ImGui::Text("%u x %u", extent.width, extent.height);
+        ImGui::Separator();
+        ImGui::Text("gpu cull  %7.3f ms", _cullMs);
         ImGui::Separator();
         ImGui::Text("frame     %7.3f ms  (%.0f fps)", 1000.0f / io.Framerate, io.Framerate);
         ImGui::Text("gpu scene %7.3f ms", _drawMs);
@@ -316,13 +336,15 @@ private:
     FrameRing _frames{_context, _swapchain};
     GPUTimer  _gpuTimer{_context};
     Pipeline  _pipeline{_context, _swapchain.format(), DEPTH_FORMAT};
+    Culling   _culling{_context};
     Camera    _camera{_context, _window, _swapchain.extent()};
     Overlay   _overlay{_context, _window, _swapchain};
 
-    std::optional<Scene> _scene;   // built in App()'s body, after _context
+    std::optional<Scene>      _scene;
+    std::optional<DrawStream> _drawStream;
+    std::vector<GPUImage>     _depthImages;
 
-    std::vector<GPUImage> _depthImages;
-
+    double _cullMs = 0.0;
     double _drawMs = 0.0;
     double _uiMs   = 0.0;
 };

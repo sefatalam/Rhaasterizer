@@ -1,0 +1,81 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+
+layout(local_size_x = 64) in;
+
+struct Instance {
+    mat4 transform;
+    uint meshIndex;
+    uint _pad[3];
+};
+
+struct MeshInfo {
+    uint firstIndex;
+    uint indexCount;
+    int vertexOffset;
+    vec3 center;
+    vec3 halfs;
+};
+
+struct DrawCommand {
+    uint indexCount;
+    uint instanceCount;
+    uint firstIndex;
+    int vertexOffset;
+    uint firstInstance;  
+};
+
+layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer InstanceBuffer { Instance instances[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4)  readonly buffer MeshBuffer     { MeshInfo meshes[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4)  writeonly buffer DrawBuffer    { DrawCommand draws[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4)  buffer CountBuffer             { uint count; };
+layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer CameraBuffer {
+    mat4 view;
+    mat4 projection;
+    mat4 viewProjection;
+    vec4 frustum[6];
+};
+
+layout(push_constant) uniform PushConstants {
+    InstanceBuffer instances;
+    MeshBuffer     meshes;
+    CameraBuffer   camera;
+    DrawBuffer     draws;
+    CountBuffer    drawCount;
+    uint           instanceCount;
+} pc;
+
+void main() {
+    uint id = gl_GlobalInvocationID.x;
+    if (id >= pc.instanceCount) return;
+
+    Instance inst = pc.instances.instances[id];
+    MeshInfo mesh = pc.meshes.meshes[inst.meshIndex];
+
+    //Convert AABB from local to world space
+    vec3 center = (inst.transform * vec4(mesh.center, 1.0)).xyz;
+    mat3 m = mat3(inst.transform);
+    vec3 extents = abs(m[0]) * mesh.halfs.x + abs(m[1]) * mesh.halfs.y + abs(m[2]) * mesh.halfs.z;
+
+    //AABB vs frustum plane test
+    bool visible = true;
+    for (int i = 0; i < 6; ++i) {
+        vec4 plane = pc.camera.frustum[i];
+        float s = dot(plane.xyz, center) + plane.w; //signed distance from plane to center
+        float r = dot(abs(plane.xyz), extents); //how far box reaches into plane
+        visible = visible && (s >= -r);
+    }
+
+    if (!visible) return;
+
+    //Draw only visible objects
+    uint slot = atomicAdd(pc.drawCount.count, 1u);
+    pc.draws.draws[slot] = DrawCommand(
+        mesh.indexCount,
+        1u,
+        mesh.firstIndex,
+        mesh.vertexOffset,
+        id
+    );
+}
